@@ -26,17 +26,33 @@
 
 ---
 
-## Quick Start (Intel Tested · AMD / NVIDIA / Vulkan Experimental)
+## Installation
 
-Put any `.gguf` models in `./models` (or set `MODELS_DIR=/path/to/your/models`), then run the profile for your GPU:
+### Option 1: Docker / GHCR (Recommended for Intel Arc SYCL GPU)
 
-### 1. Intel Arc / Battlemage / Xe (oneAPI SYCL F16) — ✅ Hardware Tested
+Pre-built images are published to GitHub Container Registry (`ghcr.io/aikuos/kullama`) on every release tag:
+
 ```bash
-MODELS_DIR=/path/to/models docker compose --profile intel up -d --build
+# Intel Arc / Battlemage / Xe (oneAPI SYCL F16) — ✅ Hardware Tested
+docker run -d --name kullama \
+  --device /dev/dri:/dev/dri \
+  -p 11435:11435 \
+  -v /path/to/your/models:/models:ro \
+  ghcr.io/aikuos/kullama:intel-sycl
+
+# Verify health & auto-discovered GGUF models
 ./scripts/smoke-test.sh http://127.0.0.1:11435
 ```
 
-### 2. AMD ROCm / HIP (Radeon RX 6000/7000/9000, Instinct, Strix Halo Max+ 395/495) — 🧪 Experimental (Untested)
+Or with **Docker Compose** (pick your GPU profile):
+
+#### 1. Intel Arc / Battlemage / Xe (oneAPI SYCL F16) — ✅ Hardware Tested
+```bash
+MODELS_DIR=/path/to/models docker compose --profile intel up -d
+./scripts/smoke-test.sh http://127.0.0.1:11435
+```
+
+#### 2. AMD ROCm / HIP (Radeon RX 6000/7000/9000, Instinct, Strix Halo Max+ 395/495) — 🧪 Experimental (Untested)
 ```bash
 MODELS_DIR=/path/to/models docker compose --profile amd up -d --build
 ./scripts/smoke-test.sh http://127.0.0.1:11435
@@ -47,17 +63,61 @@ AMDGPU_TARGETS="gfx1151" GGML_HIP_UMA=ON MODELS_DIR=/path/to/models \
   docker compose --profile amd up -d --build
 ```
 
-### 3. NVIDIA CUDA (RTX 20/30/40/50, Ada, Hopper, Blackwell) — 🧪 Experimental (Untested)
+#### 3. NVIDIA CUDA (RTX 20/30/40/50, Ada, Hopper, Blackwell) — 🧪 Experimental (Untested)
 *(Requires [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html))*
 ```bash
 MODELS_DIR=/path/to/models docker compose --profile nvidia up -d --build
 ./scripts/smoke-test.sh http://127.0.0.1:11435
 ```
 
-### 4. Universal Vulkan (Single image for Intel, AMD, and NVIDIA) — 🧪 Experimental (Untested)
+#### 4. Universal Vulkan (Single image for Intel, AMD, and NVIDIA) — 🧪 Experimental (Untested)
 ```bash
 MODELS_DIR=/path/to/models docker compose --profile vulkan up -d --build
 ./scripts/smoke-test.sh http://127.0.0.1:11435
+```
+
+---
+
+### Option 2: Rust / Cargo (`cargo install`)
+
+```bash
+# Install directly from GitHub today
+cargo install --git https://github.com/aikuos/kullama kullama
+
+# Or from crates.io (once published)
+cargo install kullama
+```
+
+### Option 3: Pre-built Static Linux Binary (GitHub Releases)
+
+```bash
+# Static musl binary (works on Ubuntu, Debian, Alpine, NixOS, Arch, etc.)
+curl -fsSL https://github.com/aikuos/kullama/releases/latest/download/kullama-x86_64-unknown-linux-musl.tar.gz \
+  | tar -xz -C ~/.local/bin
+kullama --version
+```
+
+### Option 4: NixOS Module
+
+Import [`nix/kuos-kullama.nix`](nix/kuos-kullama.nix) in your NixOS configuration:
+
+```nix
+services.kuosKullama = {
+  enable = true;
+  port = 11435;
+  configFile = /etc/kullama/kullama.toml;
+  idleUnloadSecs = 300;
+  extraModelsDirs = [ "/models" ];
+};
+```
+
+### Option 5: Build from Source
+
+```bash
+git clone https://github.com/aikuos/kullama.git
+cd kullama
+cargo build --release --bin kullama
+./target/release/kullama doctor
 ```
 
 ---
@@ -66,8 +126,8 @@ MODELS_DIR=/path/to/models docker compose --profile vulkan up -d --build
 
 ```bash
 # Inspect detected Intel / AMD / NVIDIA GPUs, runtimes, and discovered GGUFs
-cargo run --release --bin kullama -- doctor
-cargo run --release --bin kullama -- discover
+kullama doctor
+kullama discover
 
 # Serve locally + embedded Phone PWA at http://127.0.0.1:11435/ui
 kullama serve --config config/kullama.example.toml
@@ -87,14 +147,18 @@ kullama serve --tunnel private \
 
 ---
 
-## Measured Intel Arc Pro B70 (32 GiB) Benchmarks
+## Benchmarks vs LocalAI (Intel Arc Pro B70 32 GiB)
 
-| Model | Engine | Throughput |
-|---|---|---:|
-| `medgemma-2-e4b` (`UD-Q4_K_XL`, `mmproj`) | `kullama` (Intel SYCL F16) | **92.8 tok/s** *(vs 76.2–81.1 tok/s on LocalAI)* |
-| `nanbeige4.3-3b` (`Q8_0`, FA + Q8 KV) | `kullama` (Intel SYCL F16) | **61.9–63.3 tok/s** *(vs 59.4 tok/s Vulkan)* |
-| `medgemma-2-26b` (`UD-Q4_K_XL`, 131k ctx) | `kullama` (Intel SYCL F16) | **39.1 tok/s** |
-| `qwen3-embedding-4b-q8_0` (`pooling=last`) | `kullama` (Intel SYCL F16) | 2560-dim embeddings |
+Measured on the same Intel Arc Pro B70 (32 GiB VRAM) host comparing `kullama` (`ubuntu:24.04` + official Intel oneAPI SYCL F16 runtime, `llama.cpp v1.2.0`) against `LocalAI` (`localai/localai:latest-gpu-intel`):
+
+| Metric / Model | `kullama` (Intel SYCL F16) | LocalAI (`latest-gpu-intel`) | Delta |
+|---|---:|---:|---:|
+| **Container Image Size** | **5.34 GB** | 18.7 GB | **-71% smaller** |
+| **`medgemma-2-e4b`** (`UD-Q4_K_XL`, `mmproj`) | **91.9–92.8 tok/s** | 76.2–81.1 tok/s | **+14% to +21% faster** |
+| **`nanbeige4.3-3b`** (`Q8_0`, FA + Q8 KV) | **61.9–63.3 tok/s** | 59.4 tok/s *(Vulkan)* | **+4% to +6.5% faster** |
+| **`medgemma-2-26b`** (`UD-Q4_K_XL`, 131k ctx) | **39.1 tok/s** | — | 131k ctx resident |
+| **`qwen3-embedding-4b-q8_0`** (`pooling=last`) | **2560-dim** embeddings | 2560-dim embeddings | drop-in compatible |
+| **Idle VRAM & Shutdown** | Auto-unload after `300s` + in-flight lease guard + `SIGTERM` reap | Manual / heavier runtime footprint | Zero VRAM leak |
 
 *(Only Intel Arc GPU has been hardware-tested so far; AMD ROCm, NVIDIA CUDA, and Vulkan benchmark tables will be added as hardware tests land.)*
 

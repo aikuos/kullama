@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Remote access for kullama: Cloudflared default tunnel, built-in pure-Rust private relay tunnel, LAN pairing, bearer tokens, and terminal QR codes (no Tailscale)"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Remote access for kullama: Cloudflared default tunnel, built-in pure-Rust private relay tunnel, LAN pairing, bearer tokens, and terminal QR codes"
 
 [dependencies]
 anyhow.workspace = true

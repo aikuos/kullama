@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Axum HTTP daemon for kullama (OpenAI, Anthropic, Ollama APIs + embedded Phone PWA + auth)"
 
 [dependencies]
@@ -12,8 +16,8 @@ axum.workspace = true
 chrono.workspace = true
 futures.workspace = true
 http.workspace = true
-kullama-core = { path = "../kullama-core" }
-kullama-tunnel = { path = "../kullama-tunnel" }
+kullama-core = { version = "0.1.0", path = "../kullama-core" }
+kullama-tunnel = { version = "0.1.0", path = "../kullama-tunnel" }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

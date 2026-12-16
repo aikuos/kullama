@@ -1,10 +1,15 @@
 [package]
-name = "kullama-cli"
+name = "kullama"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "kullama CLI: serve, discover, run, pair, relay, doctor, desktop"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Pure-Rust local LLM & audio runtime CLI (OpenAI, Anthropic, Ollama, Whisper, Piper + Cloudflare/private relay tunnel)"
 
 [[bin]]
 name = "kullama"
@@ -14,9 +19,9 @@ path = "src/main.rs"
 anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
-kullama-core = { path = "../kullama-core" }
-kullama-server = { path = "../kullama-server" }
-kullama-tunnel = { path = "../kullama-tunnel" }
+kullama-core = { version = "0.1.0", path = "../kullama-core" }
+kullama-server = { version = "0.1.0", path = "../kullama-server" }
+kullama-tunnel = { version = "0.1.0", path = "../kullama-tunnel" }
 reqwest.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
