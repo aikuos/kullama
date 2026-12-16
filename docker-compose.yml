@@ -1,0 +1,119 @@
+# Multi-GPU Docker Compose for kullama — pick your GPU profile:
+#   Intel Arc (SYCL F16) : docker compose --profile intel up -d --build
+#   AMD ROCm / Strix Halo: docker compose --profile amd up -d --build
+#   NVIDIA CUDA          : docker compose --profile nvidia up -d --build
+#   Universal Vulkan     : docker compose --profile vulkan up -d --build
+#
+# Set MODELS_DIR to your local GGUF / Whisper / Piper directory (default: ./models).
+
+services:
+  kullama-intel:
+    profiles: ["intel"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.intel-sycl
+    image: kullama:intel-sycl
+    container_name: kullama-intel
+    ports:
+      - "${KULLAMA_PORT:-11435}:11435"
+    volumes:
+      - "${MODELS_DIR:-./models}:/models:ro"
+      - "${KULLAMA_CONFIG:-./config/kullama.example.toml}:/etc/kullama/kullama.toml:ro"
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      - RUST_LOG=kullama=info
+      - ZES_ENABLE_SYSMAN=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:11435/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  kullama-amd:
+    profiles: ["amd"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.amd-rocm
+      args:
+        AMDGPU_TARGETS: "${AMDGPU_TARGETS:-gfx1030;gfx1100;gfx1101;gfx1102;gfx1151;gfx1200;gfx1201;gfx90a;gfx942}"
+        GGML_HIP_UMA: "${GGML_HIP_UMA:-OFF}"
+    image: kullama:amd-rocm
+    container_name: kullama-amd
+    ports:
+      - "${KULLAMA_PORT:-11435}:11435"
+    volumes:
+      - "${MODELS_DIR:-./models}:/models:ro"
+      - "${KULLAMA_CONFIG:-./config/kullama.example.toml}:/etc/kullama/kullama.toml:ro"
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - video
+      - render
+    security_opt:
+      - seccomp:unconfined
+    ipc: host
+    environment:
+      - RUST_LOG=kullama=info
+      - HSA_OVERRIDE_GFX_VERSION=${HSA_OVERRIDE_GFX_VERSION:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:11435/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  kullama-nvidia:
+    profiles: ["nvidia"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.nvidia-cuda
+      args:
+        CUDA_ARCHS: "${CUDA_ARCHS:-75;80;86;89;90;120}"
+    image: kullama:nvidia-cuda
+    container_name: kullama-nvidia
+    ports:
+      - "${KULLAMA_PORT:-11435}:11435"
+    volumes:
+      - "${MODELS_DIR:-./models}:/models:ro"
+      - "${KULLAMA_CONFIG:-./config/kullama.example.toml}:/etc/kullama/kullama.toml:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - RUST_LOG=kullama=info
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:11435/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  kullama-vulkan:
+    profiles: ["vulkan"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.vulkan
+    image: kullama:vulkan
+    container_name: kullama-vulkan
+    ports:
+      - "${KULLAMA_PORT:-11435}:11435"
+    volumes:
+      - "${MODELS_DIR:-./models}:/models:ro"
+      - "${KULLAMA_CONFIG:-./config/kullama.example.toml}:/etc/kullama/kullama.toml:ro"
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      - RUST_LOG=kullama=info
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:11435/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

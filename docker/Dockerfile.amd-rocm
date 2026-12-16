@@ -1,0 +1,74 @@
+# Self-contained AMD ROCm / HIP image (Radeon RX 6000/7000/9000, Instinct MI,
+# and AMD Ryzen AI Max+ 395 / 495 Strix Halo gfx1151 with optional UMA unified memory).
+#
+# Customize targets at build time if desired:
+#   docker build -f docker/Dockerfile.amd-rocm --build-arg AMDGPU_TARGETS="gfx1151" --build-arg GGML_HIP_UMA=ON -t kullama:amd-rocm .
+ARG ROCM_BASE=rocm/dev-ubuntu-24.04:6.4.1-complete
+ARG LLAMA_CPP_REF=v1.2.0
+ARG WHISPER_CPP_REF=v1.9.6
+ARG AMDGPU_TARGETS="gfx1030;gfx1100;gfx1101;gfx1102;gfx1151;gfx1200;gfx1201;gfx90a;gfx942"
+ARG GGML_HIP_UMA=OFF
+
+FROM ${ROCM_BASE} AS builder
+ARG LLAMA_CPP_REF
+ARG WHISPER_CPP_REF
+ARG AMDGPU_TARGETS
+ARG GGML_HIP_UMA
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl git cmake ninja-build build-essential pkg-config libssl-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+
+ENV PATH="/root/.cargo/bin:/opt/rocm/bin:${PATH}"
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+RUN cargo build --release --bin kullama
+
+RUN git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp \
+ && HIPCXX="$(hipconfig -l)/clang" HIP_PATH="$(hipconfig -R)" \
+    cmake -S /tmp/llama.cpp -B /tmp/llama-build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_HIP=ON \
+      -DGGML_HIP_UMA="${GGML_HIP_UMA}" \
+      -DAMDGPU_TARGETS="${AMDGPU_TARGETS}" \
+      -DBUILD_SHARED_LIBS=ON \
+      -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF \
+ && cmake --build /tmp/llama-build --target llama-server -j"$(nproc)"
+
+RUN git clone --depth 1 --branch "${WHISPER_CPP_REF}" https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
+ && cmake -S /tmp/whisper.cpp -B /tmp/whisper-build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=ON \
+ && cmake --build /tmp/whisper-build --target whisper-cli -j"$(nproc)"
+
+FROM ${ROCM_BASE}
+ENV DEBIAN_FRONTEND=noninteractive
+ENV KULLAMA_GPU_BACKEND=rocm
+ENV PATH="/opt/rocm/bin:${PATH}"
+
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl ffmpeg libgomp1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/piper /etc/kullama /models \
+ && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz \
+    | tar -xz --strip-components=1 -C /opt/piper \
+ && chmod +x /opt/piper/piper
+
+COPY --from=builder /src/target/release/kullama /usr/local/bin/kullama
+COPY --from=builder /tmp/llama-build/bin/llama-server /usr/local/bin/llama-server
+COPY --from=builder /tmp/llama-build/bin/lib*.so* /usr/local/lib/
+COPY --from=builder /tmp/whisper-build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY config/kullama.example.toml /etc/kullama/kullama.toml
+
+RUN chmod +x /usr/local/bin/kullama /usr/local/bin/llama-server /usr/local/bin/whisper-cli /usr/local/bin/entrypoint.sh \
+ && ldconfig
+
+EXPOSE 11435
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "11435", "--config", "/etc/kullama/kullama.toml"]

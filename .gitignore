@@ -1,0 +1,8 @@
+/target
+/docker/stage
+/crates/kullama-web/target
+/crates/kullama-web/dist
+/crates/kullama-desktop/target
+**/*.rs.bk
+*.swp
+.DS_Store

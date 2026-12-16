@@ -1,0 +1,9 @@
+[application]
+name = "kullama-web"
+
+[web.app]
+title = "kullama — KUOS Local AI"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src"]

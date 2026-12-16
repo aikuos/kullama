@@ -1,0 +1,12 @@
+.git
+target
+crates/kullama-web/target
+crates/kullama-web/dist
+crates/kullama-desktop/target
+docker/stage
+models
+*.gguf
+*.bin
+*.onnx
+*.swp
+.DS_Store

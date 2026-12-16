@@ -1,0 +1,71 @@
+# Self-contained NVIDIA CUDA image (GeForce RTX 20/30/40/50, Ada, Hopper, Blackwell).
+#
+# Customize architectures at build time if desired:
+#   docker build -f docker/Dockerfile.nvidia-cuda --build-arg CUDA_ARCHS="89" -t kullama:nvidia-cuda .
+ARG CUDA_DEVEL=nvidia/cuda:12.8.1-devel-ubuntu24.04
+ARG CUDA_RUNTIME=nvidia/cuda:12.8.1-runtime-ubuntu24.04
+ARG LLAMA_CPP_REF=v1.2.0
+ARG WHISPER_CPP_REF=v1.9.6
+ARG CUDA_ARCHS="75;80;86;89;90;120"
+
+FROM ${CUDA_DEVEL} AS builder
+ARG LLAMA_CPP_REF
+ARG WHISPER_CPP_REF
+ARG CUDA_ARCHS
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl git cmake ninja-build build-essential pkg-config libssl-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+
+ENV PATH="/root/.cargo/bin:/usr/local/cuda/bin:${PATH}"
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+RUN cargo build --release --bin kullama
+
+RUN git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp \
+ && cmake -S /tmp/llama.cpp -B /tmp/llama-build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_CUDA=ON \
+      -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHS}" \
+      -DBUILD_SHARED_LIBS=ON \
+      -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF \
+ && cmake --build /tmp/llama-build --target llama-server -j"$(nproc)"
+
+RUN git clone --depth 1 --branch "${WHISPER_CPP_REF}" https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
+ && cmake -S /tmp/whisper.cpp -B /tmp/whisper-build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=ON \
+ && cmake --build /tmp/whisper-build --target whisper-cli -j"$(nproc)"
+
+FROM ${CUDA_RUNTIME}
+ENV DEBIAN_FRONTEND=noninteractive
+ENV KULLAMA_GPU_BACKEND=cuda
+ENV NVIDIA_VISIBLE_DEVICES=all
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl ffmpeg libgomp1 libcublas-12-8 \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/piper /etc/kullama /models \
+ && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz \
+    | tar -xz --strip-components=1 -C /opt/piper \
+ && chmod +x /opt/piper/piper
+
+COPY --from=builder /src/target/release/kullama /usr/local/bin/kullama
+COPY --from=builder /tmp/llama-build/bin/llama-server /usr/local/bin/llama-server
+COPY --from=builder /tmp/llama-build/bin/lib*.so* /usr/local/lib/
+COPY --from=builder /tmp/whisper-build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY config/kullama.example.toml /etc/kullama/kullama.toml
+
+RUN chmod +x /usr/local/bin/kullama /usr/local/bin/llama-server /usr/local/bin/whisper-cli /usr/local/bin/entrypoint.sh \
+ && ldconfig
+
+EXPOSE 11435
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "11435", "--config", "/etc/kullama/kullama.toml"]

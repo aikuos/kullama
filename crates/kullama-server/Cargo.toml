@@ -1,0 +1,25 @@
+[package]
+name = "kullama-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Axum HTTP daemon for kullama (OpenAI, Anthropic, Ollama APIs + embedded Phone PWA + auth)"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+chrono.workspace = true
+futures.workspace = true
+http.workspace = true
+kullama-core = { path = "../kullama-core" }
+kullama-tunnel = { path = "../kullama-tunnel" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+uuid.workspace = true
