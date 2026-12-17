@@ -1,6 +1,7 @@
 # kullama
 
 [![CI](https://github.com/aikuos/kullama/actions/workflows/ci.yml/badge.svg)](https://github.com/aikuos/kullama/actions/workflows/ci.yml)
+[![Crates.io](https://img.shields.io/crates/v/kullama.svg)](https://crates.io/crates/kullama)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Pure-Rust Local LLM & Audio Runtime** built for **Intel Arc (SYCL F16)** — with experimental Dockerfiles & profiles for **AMD Radeon / Instinct / Ryzen AI Max+ (ROCm/HIP)**, **NVIDIA (CUDA)**, and **Universal Vulkan** — featuring zero-config GGUF auto-discovery, VRAM-budget LRU eviction + in-flight protection + idle sleep, **Cloudflared default remote tunnel**, a **built-in pure-Rust private relay tunnel** (no Tailscale), an **embedded Phone PWA**, and a **native 120fps [`aikuos/gpui`](https://github.com/aikuos/gpui) Desktop app**.
@@ -78,14 +79,14 @@ MODELS_DIR=/path/to/models docker compose --profile vulkan up -d --build
 
 ---
 
-### Option 2: Rust / Cargo (`cargo install`)
+### Option 2: Rust / Cargo (`crates.io`)
 
 ```bash
-# Install directly from GitHub today
-cargo install --git https://github.com/aikuos/kullama kullama
-
-# Or from crates.io (once published)
+# Install from crates.io
 cargo install kullama
+
+# Or latest main directly from GitHub
+cargo install --git https://github.com/aikuos/kullama kullama
 ```
 
 ### Option 3: Pre-built Static Linux Binary (GitHub Releases)
